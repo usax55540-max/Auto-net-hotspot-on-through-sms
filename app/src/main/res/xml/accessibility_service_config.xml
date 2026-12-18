@@ -3,4 +3,4 @@
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="true"
-    android:description="Auto Net: SMS command se mobile data aur hotspot toggle karta hai" />
+    android:description="@string/accessibility_desc" />
