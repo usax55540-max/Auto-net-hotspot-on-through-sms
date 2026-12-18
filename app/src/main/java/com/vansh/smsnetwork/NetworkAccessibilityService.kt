@@ -20,8 +20,6 @@ class NetworkAccessibilityService : AccessibilityService() {
         fun toggleNetwork(context: Context, enable: Boolean) {
             pendingEnable = enable
             Log.d(TAG, "Command received: enable=$enable")
-            
-            // Settings ka Data Usage page kholo
             try {
                 val intent = Intent(Settings.ACTION_DATA_USAGE_SETTINGS).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -33,6 +31,9 @@ class NetworkAccessibilityService : AccessibilityService() {
         }
     }
 
+    private val handler = Handler(Looper.getMainLooper())
+    private var attempts = 0
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         Log.d(TAG, "Accessibility connected")
@@ -40,72 +41,96 @@ class NetworkAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val targetState = pendingEnable ?: return
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-            return
-        }
-
         val pkg = event.packageName?.toString() ?: return
-        if (!pkg.contains("settings") && !pkg.contains("systemui")) return
+        if (!pkg.contains("settings")) return
 
-        // Thoda delay de taaki page load ho jaye
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (pendingEnable == null) return@postDelayed
+        // Har event pe try mat karo, delay ke saath karo
+        handler.postDelayed({
             val root = rootInActiveWindow ?: return@postDelayed
-            val clicked = findAndClickSwitch(root, targetState)
-            if (clicked) {
-                Log.d(TAG, "Switch toggled successfully to $targetState")
+            if (tryToggleMobileData(root, targetState)) {
+                Log.d(TAG, "✅ Mobile Data toggled to $targetState")
                 pendingEnable = null
-                // Wapas aa jao
-                Handler(Looper.getMainLooper()).postDelayed({
+                attempts = 0
+                handler.postDelayed({
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     performGlobalAction(GLOBAL_ACTION_BACK)
                 }, 500)
+            } else {
+                attempts++
+                Log.d(TAG, "Attempt $attempts failed to find switch")
             }
-        }, 1500) // 1.5 sec wait for settings UI
+        }, 1000)
     }
 
-    private fun findAndClickSwitch(node: AccessibilityNodeInfo?, enable: Boolean): Boolean {
-        if (node == null) return false
+    private fun tryToggleMobileData(root: AccessibilityNodeInfo, enable: Boolean): Boolean {
+        // 1. Pehle "Mobile data" text wala node dhoondo
+        val nodes = root.findAccessibilityNodeInfosByText("Mobile data")
+        if (nodes != null && nodes.isNotEmpty()) {
+            for (node in nodes) {
+                // Is node ke parent ke andar switch dhoondo
+                val parent = node.parent
+                if (parent != null) {
+                    val switchNode = findSwitchInParent(parent)
+                    if (switchNode != null) {
+                        val current = switchNode.isChecked
+                        if (current != enable) {
+                            val ok = switchNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                            Log.d(TAG, "Clicked switch (parent) current=$current target=$enable ok=$ok")
+                            return ok
+                        } else {
+                            Log.d(TAG, "Already in desired state: $enable")
+                            return true
+                        }
+                    }
+                }
 
+                // Agar parent me switch nahi mila, toh khud node clickable ho sakta hai
+                if (node.isClickable) {
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    return true
+                }
+            }
+        }
+
+        // 2. Agar text se nahi mila, toh poore tree me switch dhoondo
+        return findSwitchRecursive(root, enable)
+    }
+
+    private fun findSwitchInParent(parent: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChild(i) ?: continue
+            val cls = child.className?.toString() ?: ""
+            if (cls.contains("Switch") || cls.contains("ToggleButton")) {
+                return child
+            }
+            // Nested check
+            val nested = findSwitchInParent(child)
+            if (nested != null) return nested
+        }
+        return null
+    }
+
+    private fun findSwitchRecursive(node: AccessibilityNodeInfo, enable: Boolean): Boolean {
         val cls = node.className?.toString() ?: ""
-        val text = node.text?.toString()?.lowercase() ?: ""
-        val contentDesc = node.contentDescription?.toString()?.lowercase() ?: ""
-
-        // Switch / ToggleButton dhoondo jiska text/desc mobile data se related ho
-        val isSwitch = cls.contains("Switch") || cls.contains("ToggleButton")
-        val isDataRelated = text.contains("mobile data") ||
-                text.contains("cellular") ||
-                text.contains("data") ||
-                contentDesc.contains("mobile data") ||
-                contentDesc.contains("cellular") ||
-                contentDesc.contains("data")
-
-        if (isSwitch && (isDataRelated || node.isCheckable)) {
+        if (cls.contains("Switch") || cls.contains("ToggleButton")) {
             val current = node.isChecked
             if (current != enable) {
-                val action = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                Log.d(TAG, "Clicked switch '$text' current=$current target=$enable success=$action")
-                return action
+                val ok = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                Log.d(TAG, "Clicked switch (recursive) current=$current target=$enable ok=$ok")
+                return ok
             } else {
-                Log.d(TAG, "Switch already in desired state: $enable")
                 return true
             }
         }
 
-        // Children me recursive search
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            if (findAndClickSwitch(child, enable)) {
-                child.recycle()
-                return true
-            }
-            child.recycle()
+            if (findSwitchRecursive(child, enable)) return true
         }
         return false
     }
 
     override fun onInterrupt() {
-        Log.d(TAG, "Accessibility interrupted")
+        Log.d(TAG, "Interrupted")
     }
 }
