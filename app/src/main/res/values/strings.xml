@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SMS Network Controller</string>
-    <string name="accessibility_desc">Used to toggle mobile data when SMS command received</string>
+    <string name="accessibility_desc">Auto Net: SMS command se mobile data aur hotspot toggle karta hai</string>
 </resources>
