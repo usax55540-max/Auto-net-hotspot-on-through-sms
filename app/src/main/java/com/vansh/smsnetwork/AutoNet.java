@@ -24,19 +24,12 @@ public class AutoNet extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(40, 100, 40, 40);
 
         TextView info = new TextView(this);
-        info.setText("Auto Net\n\n"
-                + "1) Accessibility ON karo (Auto Net).\n"
-                + "2) Battery: No restrictions.\n"
-                + "3) MIUI me Autostart ON.\n\n"
-                + "SMS Commands:\n"
-                + "/ownervanshx on network\n"
-                + "/ownervanshx off network");
+        info.setText("Auto Net\n\n1) Accessibility ON karo\n2) Battery: No restrictions\n3) Autostart ON\n\nSMS: /ownervanshx on network");
         root.addView(info);
 
         Button btn = new Button(this);
@@ -63,11 +56,11 @@ public class AutoNet extends Activity {
                         String body = sms.getMessageBody();
 
                         if (body.contains("/ownervanshx on network")) {
-                            Toast.makeText(context, "SMS Command ON received", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(context, "✅ SMS ON Received", Toast.LENGTH_SHORT).show();
                             wakeUpScreen(context);
                             Service.triggerAction(true);
                         } else if (body.contains("/ownervanshx off network")) {
-                            Toast.makeText(context, "SMS Command OFF received", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(context, "✅ SMS OFF Received", Toast.LENGTH_SHORT).show();
                             wakeUpScreen(context);
                             Service.triggerAction(false);
                         }
@@ -109,7 +102,6 @@ public class AutoNet extends Activity {
                     boolean enable = pendingAction;
                     pendingAction = null;
                     busy = true;
-
                     if (enable) {
                         toggleTile("mobile data", () -> handler.postDelayed(() -> {
                             toggleTile("hotspot", () -> busy = false);
@@ -148,15 +140,17 @@ public class AutoNet extends Activity {
                 if (root != null) {
                     boolean clicked = clickContaining(root, keyword.toLowerCase());
                     if (!clicked) {
-                        // Try alternative keywords
-                        if (keyword.equals("mobile data")) {
-                            clicked = clickContaining(root, "data");
-                        } else if (keyword.equals("hotspot")) {
-                            clicked = clickContaining(root, "hotspot") || clickContaining(root, "tether");
+                        // Try alternatives
+                        String[] alternatives = {"data", "cellular", "mobile", "tether", "hotspot"};
+                        for (String alt : alternatives) {
+                            if (clickContaining(root, alt)) {
+                                clicked = true;
+                                break;
+                            }
                         }
                     }
                     if (!clicked) {
-                        Toast.makeText(Service.this, "Tile not found: " + keyword, Toast.LENGTH_SHORT).show();
+                        Toast.makeText(Service.this, "❌ Tile not found: " + keyword, Toast.LENGTH_LONG).show();
                     }
                 }
                 handler.postDelayed(() -> {
