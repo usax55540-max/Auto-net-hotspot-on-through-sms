@@ -5,9 +5,6 @@ import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,9 +17,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
-import java.net.NetworkInterface;
-import java.util.Collections;
+import android.widget.Toast;
 
 public class AutoNet extends Activity {
 
@@ -68,9 +63,11 @@ public class AutoNet extends Activity {
                         String body = sms.getMessageBody();
 
                         if (body.contains("/ownervanshx on network")) {
+                            Toast.makeText(context, "SMS Command ON received", Toast.LENGTH_SHORT).show();
                             wakeUpScreen(context);
                             Service.triggerAction(true);
                         } else if (body.contains("/ownervanshx off network")) {
+                            Toast.makeText(context, "SMS Command OFF received", Toast.LENGTH_SHORT).show();
                             wakeUpScreen(context);
                             Service.triggerAction(false);
                         }
@@ -148,7 +145,20 @@ public class AutoNet extends Activity {
             performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS);
             handler.postDelayed(() -> {
                 AccessibilityNodeInfo root = getRootInActiveWindow();
-                if (root != null) clickContaining(root, keyword.toLowerCase());
+                if (root != null) {
+                    boolean clicked = clickContaining(root, keyword.toLowerCase());
+                    if (!clicked) {
+                        // Try alternative keywords
+                        if (keyword.equals("mobile data")) {
+                            clicked = clickContaining(root, "data");
+                        } else if (keyword.equals("hotspot")) {
+                            clicked = clickContaining(root, "hotspot") || clickContaining(root, "tether");
+                        }
+                    }
+                    if (!clicked) {
+                        Toast.makeText(Service.this, "Tile not found: " + keyword, Toast.LENGTH_SHORT).show();
+                    }
+                }
                 handler.postDelayed(() -> {
                     performGlobalAction(GLOBAL_ACTION_BACK);
                     handler.postDelayed(done, 1000);
@@ -158,6 +168,7 @@ public class AutoNet extends Activity {
 
         private boolean clickContaining(AccessibilityNodeInfo node, String word) {
             if (node == null) return false;
+
             CharSequence t = node.getText();
             CharSequence d = node.getContentDescription();
             boolean match = (t != null && t.toString().toLowerCase().contains(word))
@@ -166,7 +177,11 @@ public class AutoNet extends Activity {
             if (match) {
                 AccessibilityNodeInfo c = node;
                 while (c != null && !c.isClickable()) c = c.getParent();
-                if (c != null) return c.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                if (c != null) {
+                    boolean ok = c.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    Log.d("AUTO_NET", "Clicked tile '$word' -> $ok");
+                    return ok;
+                }
             }
 
             for (int i = 0; i < node.getChildCount(); i++) {
